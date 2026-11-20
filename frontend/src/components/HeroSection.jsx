@@ -27,7 +27,7 @@ export default function HeroSection({ onOpenDemo }) {
   return (
     <section
       id="beranda"
-      className="relative w-full min-h-[880px] lg:min-h-[940px] flex flex-col justify-between overflow-hidden select-none"
+      className="relative w-full min-h-[920px] lg:min-h-[980px] flex flex-col justify-between overflow-hidden select-none pb-8"
       style={{
         background: `
           linear-gradient(to bottom left, rgba(168, 164, 216, 0.52), rgba(107, 165, 232, 0.52), rgba(176, 112, 192, 0.62), rgba(144, 136, 208, 0.52)),
@@ -56,7 +56,7 @@ export default function HeroSection({ onOpenDemo }) {
       </div>
 
       {/* Top Centered Title, Subtitle & Signature Hero Button */}
-      <div className="relative z-20 pt-12 md:pt-16 pb-6 px-4 max-w-4xl mx-auto flex flex-col items-center text-center">
+      <div className="relative z-20 pt-24 md:pt-28 pb-6 px-4 max-w-4xl mx-auto flex flex-col items-center text-center">
         <h1 className="text-4xl sm:text-5xl md:text-[64px] font-w460 tracking-[-0.028em] leading-[0.98] text-white drop-shadow-xs">
           Komunikasi Tanpa Sekat,
           <br className="hidden sm:inline" /> di Mana Saja Anda Berkarya
@@ -97,7 +97,7 @@ export default function HeroSection({ onOpenDemo }) {
         </figure>
 
         {/* LEFT COLUMN FLOATING CARDS */}
-        <div className="hidden md:flex flex-col gap-5 absolute left-4 lg:left-8 top-2 bottom-6 z-20 pointer-events-auto">
+        <div className="hidden md:flex flex-col gap-4 absolute left-4 lg:left-8 top-20 bottom-10 z-20 pointer-events-auto">
           {/* Top Row: Chat Card + Vertical Agent Dock */}
           <div className="flex items-center gap-4">
             {/* 1. Chat Assistant Card */}
@@ -189,9 +189,9 @@ export default function HeroSection({ onOpenDemo }) {
           </div>
 
           {/* 3. Bottom Left Telemetry / Inbox Style List Card */}
-          <div className="relative sh-glass-card w-[390px] lg:w-[440px] p-5 text-white mt-auto">
+          <div className="relative sh-glass-card w-[390px] lg:w-[440px] p-4.5 text-white mt-auto">
             {/* Header Tabs */}
-            <div className="flex items-center gap-4 text-xs pb-3 mb-3 border-b border-white/15">
+            <div className="flex items-center gap-4 text-xs pb-2.5 mb-2.5 border-b border-white/15">
               <span className="font-w700 text-white">Abjad <span className="text-white/60 font-w460">26</span></span>
               <span className="text-white/75">Angka <span className="text-white/50">10</span></span>
               <span className="text-white/75">Frasa <span className="text-white/50">48</span></span>
@@ -199,7 +199,7 @@ export default function HeroSection({ onOpenDemo }) {
             </div>
 
             {/* Rows */}
-            <div className="space-y-2.5 text-xs">
+            <div className="space-y-2 text-xs">
               {[
                 { name: 'Huruf C', title: 'Kurva Setengah Lingkaran', note: 'Akurasi 98.4% stabil' },
                 { name: 'Huruf L', title: 'Sudut Siku 90 Derajat', note: 'Ekstensi telunjuk & jempol' },
@@ -215,10 +215,10 @@ export default function HeroSection({ onOpenDemo }) {
               ))}
             </div>
 
-            {/* Overlapping Verification Popover */}
-            <div className="hidden lg:flex sh-glass-card absolute -right-10 -bottom-4 w-[240px] p-3.5 items-start gap-2.5 text-xs">
-              <Sparkles className="w-4 h-4 text-[#d4c7ff] shrink-0 mt-0.5" />
-              <span className="text-white/95 leading-snug">
+            {/* Precision Positioned Verification Popover (no collision with text or section border) */}
+            <div className="hidden lg:flex sh-glass-card absolute -right-6 -top-4 w-[240px] p-2.5 items-center gap-2 text-xs shadow-lg">
+              <Sparkles className="w-4 h-4 text-[#d4c7ff] shrink-0" />
+              <span className="text-white/95 leading-tight font-w500">
                 Kalibrasi 21 titik tangan selesai dalam 14 milidetik
               </span>
             </div>
@@ -226,7 +226,7 @@ export default function HeroSection({ onOpenDemo }) {
         </div>
 
         {/* RIGHT COLUMN FLOATING CARDS */}
-        <div className="hidden lg:flex flex-col items-end gap-4 absolute right-8 top-14 bottom-12 z-20 pointer-events-auto">
+        <div className="hidden lg:flex flex-col items-end gap-4 absolute right-8 top-20 bottom-12 z-20 pointer-events-auto">
           {/* Top Pill Badge */}
           <div
             onClick={onOpenDemo}

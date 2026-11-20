@@ -1,18 +1,27 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Menu, X } from 'lucide-react';
 import { GooglePlayIcon, AppleIcon } from './StoreIcons';
 import BrandLogo from './BrandLogo';
 
 /**
  * Navbar component
- * Clean, flat navigation bar with store download actions:
- * - Crisp white background with subtle border
- * - Brand logo at left
- * - Centered navigation items
- * - Right actions: Google Play & App Store download buttons
+ * Unified transparent glass navigation bar seamlessly blending with the Hero background:
+ * - Transparent / subtle frosted glass at the top, perfectly merging with the twilight sky background
+ * - Refined white typography and light brand identity
+ * - Translucent glass Google Play & App Store action buttons
+ * - Dynamic scroll transition with backdrop blur for subsequent sections
  */
 export default function Navbar({ onOpenDemo }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      setScrolled(window.scrollY > 20);
+    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   const navLinks = [
     { label: 'Produk', href: '#fitur' },
@@ -23,14 +32,20 @@ export default function Navbar({ onOpenDemo }) {
   ];
 
   return (
-    <header className="sticky top-0 z-50 w-full bg-white/95 backdrop-blur-md border-b border-[#e3e3e2] text-[#292827]">
+    <header
+      className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ${
+        scrolled
+          ? 'bg-[#181628]/85 backdrop-blur-xl border-b border-white/10 shadow-lg text-white'
+          : 'bg-transparent border-b border-white/10 text-white'
+      }`}
+    >
       <div className="max-w-[1340px] mx-auto h-16 px-4 md:px-8 flex items-center justify-between">
         {/* Brand Logo */}
         <a
           href="#beranda"
           className="flex items-center group select-none hover:opacity-95 transition-opacity"
         >
-          <BrandLogo variant="dark" size="md" />
+          <BrandLogo variant="light" size="md" />
         </a>
 
         {/* Center Nav Links */}
@@ -39,7 +54,7 @@ export default function Navbar({ onOpenDemo }) {
             <a
               key={link.label}
               href={link.href}
-              className="text-[#292827] text-sm font-w500 hover:text-[#714cb6] transition-colors duration-150"
+              className="text-white/85 text-sm font-w500 hover:text-white transition-colors duration-150 drop-shadow-xs"
             >
               {link.label}
             </a>
@@ -52,7 +67,7 @@ export default function Navbar({ onOpenDemo }) {
             href="https://play.google.com"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#e3e3e2] hover:border-[#292827]/40 bg-white hover:bg-[#f6f5f4] text-[#292827] text-xs font-w540 transition-all shadow-xs cursor-pointer active:scale-[0.98]"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-white/25 hover:border-white/50 bg-white/12 hover:bg-white/20 text-white text-xs font-w540 transition-all shadow-xs backdrop-blur-md cursor-pointer active:scale-[0.98]"
             title="Unduh di Google Play Store"
           >
             <GooglePlayIcon className="w-4 h-4 shrink-0" />
@@ -63,10 +78,10 @@ export default function Navbar({ onOpenDemo }) {
             href="https://www.apple.com/app-store/"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#292827] hover:bg-[#1a1918] text-white text-xs font-w540 transition-all shadow-xs cursor-pointer active:scale-[0.98]"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-white/20 hover:border-white/40 bg-black/40 hover:bg-black/60 text-white text-xs font-w540 transition-all shadow-xs backdrop-blur-md cursor-pointer active:scale-[0.98]"
             title="Unduh di Apple App Store"
           >
-            <AppleIcon className="w-4 h-4 shrink-0 fill-current" />
+            <AppleIcon className="w-4 h-4 shrink-0 fill-current text-white" />
             <span>App Store</span>
           </a>
         </div>
@@ -76,7 +91,7 @@ export default function Navbar({ onOpenDemo }) {
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-2 text-[#292827] hover:bg-black/5 rounded-lg transition-colors cursor-pointer"
+            className="p-2 text-white hover:bg-white/15 rounded-lg transition-colors cursor-pointer"
             aria-label="Menu"
           >
             {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -86,14 +101,14 @@ export default function Navbar({ onOpenDemo }) {
 
       {/* Mobile Menu Dropdown */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-white border-b border-[#e3e3e2] px-6 py-6 flex flex-col gap-4 shadow-lg animate-in fade-in duration-200">
+        <div className="lg:hidden bg-[#181628]/95 backdrop-blur-2xl border-b border-white/15 px-6 py-6 flex flex-col gap-4 shadow-2xl animate-in fade-in duration-200 text-white">
           <nav className="flex flex-col gap-3">
             {navLinks.map((link) => (
               <a
                 key={link.label}
                 href={link.href}
                 onClick={() => setMobileMenuOpen(false)}
-                className="text-[#292827] text-base font-w500 py-2 border-b border-[#e3e3e2]/60 hover:text-[#714cb6]"
+                className="text-white/90 text-base font-w500 py-2 border-b border-white/10 hover:text-white"
               >
                 {link.label}
               </a>
@@ -106,7 +121,7 @@ export default function Navbar({ onOpenDemo }) {
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => setMobileMenuOpen(false)}
-              className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg border border-[#e3e3e2] bg-white text-[#292827] font-w500 text-sm shadow-xs hover:bg-[#f6f5f4]"
+              className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg border border-white/25 bg-white/15 text-white font-w500 text-sm shadow-xs hover:bg-white/25"
             >
               <GooglePlayIcon className="w-4 h-4 shrink-0" />
               <span>Unduh di Google Play</span>
@@ -116,7 +131,7 @@ export default function Navbar({ onOpenDemo }) {
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => setMobileMenuOpen(false)}
-              className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg bg-[#292827] text-white font-w500 text-sm shadow-xs hover:bg-[#1a1918]"
+              className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg bg-black/50 text-white font-w500 text-sm shadow-xs hover:bg-black/70 border border-white/20"
             >
               <AppleIcon className="w-4 h-4 shrink-0 fill-current" />
               <span>Unduh di App Store</span>
