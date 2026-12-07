@@ -234,7 +234,10 @@ class _LearnPageState extends State<LearnPage> {
               );
             }
             return ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
               itemCount: state.items.length + 1,
               itemBuilder: (context, index) {
                 // Header banner for full chart

@@ -1,103 +1,103 @@
-import 'dart:math' as math;
-import '../../domain/entities/gesture.dart';
-import '../../domain/entities/hand_landmarks.dart';
+  import 'dart:math' as math;
+  import '../../domain/entities/gesture.dart';
+  import '../../domain/entities/hand_landmarks.dart';
 
-enum BisindoTargetMode {
-  alphabet,
-  numbers,
-}
-
-/// High-Precision 21-Landmark BISINDO (Indonesian Sign Language) Classifier.
-/// Strictly synchronized with the 26 BISINDO Alphabet Dataset images (assets/images/bisindo/A.jpg - Z.jpg)
-/// and BISINDO Numbers 0-9. Non-letter poses (Thumbs Up, Fist, Open Palm, Single Index) are strictly rejected.
-class BisindoLandmarkClassifier {
-  static double _dist(NormalizedLandmark a, NormalizedLandmark b) {
-    final dx = a.x - b.x;
-    final dy = a.y - b.y;
-    return math.sqrt(dx * dx + dy * dy);
+  enum BisindoTargetMode {
+    alphabet,
+    numbers,
   }
 
-  static double _angleDeg(
-    NormalizedLandmark a,
-    NormalizedLandmark b,
-    NormalizedLandmark c,
-  ) {
-    final ux = a.x - b.x;
-    final uy = a.y - b.y;
-    final vx = c.x - b.x;
-    final vy = c.y - b.y;
-    final magU = math.sqrt(ux * ux + uy * uy);
-    final magV = math.sqrt(vx * vx + vy * vy);
-    if (magU < 1e-5 || magV < 1e-5) return 180.0;
-    final cosTheta = ((ux * vx + uy * vy) / (magU * magV)).clamp(-1.0, 1.0);
-    return math.acos(cosTheta) * 180.0 / math.pi;
-  }
+  /// High-Precision 21-Landmark BISINDO (Indonesian Sign Language) Classifier.
+  /// Strictly synchronized with the 26 BISINDO Alphabet Dataset images (assets/images/bisindo/A.jpg - Z.jpg)
+  /// and BISINDO Numbers 0-9. Non-letter poses (Thumbs Up, Fist, Open Palm, Single Index) are strictly rejected.
+  class BisindoLandmarkClassifier {
+    static double _dist(NormalizedLandmark a, NormalizedLandmark b) {
+      final dx = a.x - b.x;
+      final dy = a.y - b.y;
+      return math.sqrt(dx * dx + dy * dy);
+    }
 
-  /// Angle (0..180 deg) between vector (a1 -> a2) and vector (b1 -> b2).
-  static double _vectorAngleDeg(
-    NormalizedLandmark a1,
-    NormalizedLandmark a2,
-    NormalizedLandmark b1,
-    NormalizedLandmark b2,
-  ) {
-    final ux = a2.x - a1.x;
-    final uy = a2.y - a1.y;
-    final vx = b2.x - b1.x;
-    final vy = b2.y - b1.y;
-    final magU = math.sqrt(ux * ux + uy * uy);
-    final magV = math.sqrt(vx * vx + vy * vy);
-    if (magU < 1e-5 || magV < 1e-5) return 0.0;
-    final cosTheta = ((ux * vx + uy * vy) / (magU * magV)).clamp(-1.0, 1.0);
-    return math.acos(cosTheta) * 180.0 / math.pi;
-  }
-
-  /// Checks if 2D line segment (p1 -> p2) intersects (p3 -> p4).
-  static bool _segmentsIntersect(
-    NormalizedLandmark p1,
-    NormalizedLandmark p2,
-    NormalizedLandmark p3,
-    NormalizedLandmark p4,
-  ) {
-    double ccw(
+    static double _angleDeg(
       NormalizedLandmark a,
       NormalizedLandmark b,
       NormalizedLandmark c,
     ) {
-      return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+      final ux = a.x - b.x;
+      final uy = a.y - b.y;
+      final vx = c.x - b.x;
+      final vy = c.y - b.y;
+      final magU = math.sqrt(ux * ux + uy * uy);
+      final magV = math.sqrt(vx * vx + vy * vy);
+      if (magU < 1e-5 || magV < 1e-5) return 180.0;
+      final cosTheta = ((ux * vx + uy * vy) / (magU * magV)).clamp(-1.0, 1.0);
+      return math.acos(cosTheta) * 180.0 / math.pi;
     }
 
-    final d1 = ccw(p3, p4, p1);
-    final d2 = ccw(p3, p4, p2);
-    final d3 = ccw(p1, p2, p3);
-    final d4 = ccw(p1, p2, p4);
-
-    if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) &&
-        ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
-      return true;
-    }
-    return false;
-  }
-
-  static _HandFeatures _extractFeatures(HandSkeleton hand) {
-    final lm = hand.landmarks;
-    final palmSize = math.max(_dist(lm[0], lm[9]), 0.05);
-
-    bool isFingerExtended(int mcp, int pip, int dip, int tip) {
-      final tipDist = _dist(lm[0], lm[tip]);
-      final pipDist = _dist(lm[0], lm[pip]);
-      final mcpDist = _dist(lm[0], lm[mcp]);
-      final angle1 = _angleDeg(lm[mcp], lm[pip], lm[dip]);
-      final angle2 = _angleDeg(lm[pip], lm[dip], lm[tip]);
-      return tipDist > pipDist * 1.12 &&
-          tipDist > mcpDist * 1.28 &&
-          angle1 > 140.0 &&
-          angle2 > 138.0;
+    /// Angle (0..180 deg) between vector (a1 -> a2) and vector (b1 -> b2).
+    static double _vectorAngleDeg(
+      NormalizedLandmark a1,
+      NormalizedLandmark a2,
+      NormalizedLandmark b1,
+      NormalizedLandmark b2,
+    ) {
+      final ux = a2.x - a1.x;
+      final uy = a2.y - a1.y;
+      final vx = b2.x - b1.x;
+      final vy = b2.y - b1.y;
+      final magU = math.sqrt(ux * ux + uy * uy);
+      final magV = math.sqrt(vx * vx + vy * vy);
+      if (magU < 1e-5 || magV < 1e-5) return 0.0;
+      final cosTheta = ((ux * vx + uy * vy) / (magU * magV)).clamp(-1.0, 1.0);
+      return math.acos(cosTheta) * 180.0 / math.pi;
     }
 
-    bool isFingerSemiCurled(int mcp, int pip, int dip, int tip) {
-      final tipDist = _dist(lm[0], lm[tip]);
-      final mcpDist = _dist(lm[0], lm[mcp]);
-      final tipToMcp = _dist(lm[mcp], lm[tip]) / palmSize;
+    /// Checks if 2D line segment (p1 -> p2) intersects (p3 -> p4).
+    static bool _segmentsIntersect(
+      NormalizedLandmark p1,
+      NormalizedLandmark p2,
+      NormalizedLandmark p3,
+      NormalizedLandmark p4,
+    ) {
+      double ccw(
+        NormalizedLandmark a,
+        NormalizedLandmark b,
+        NormalizedLandmark c,
+      ) {
+        return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+      }
+
+      final d1 = ccw(p3, p4, p1);
+      final d2 = ccw(p3, p4, p2);
+      final d3 = ccw(p1, p2, p3);
+      final d4 = ccw(p1, p2, p4);
+
+      if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) &&
+          ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
+        return true;
+      }
+      return false;
+    }
+
+    static _HandFeatures _extractFeatures(HandSkeleton hand) {
+      final lm = hand.landmarks;
+      final palmSize = math.max(_dist(lm[0], lm[9]), 0.05);
+
+      bool isFingerExtended(int mcp, int pip, int dip, int tip) {
+        final tipDist = _dist(lm[0], lm[tip]);
+        final pipDist = _dist(lm[0], lm[pip]);
+        final mcpDist = _dist(lm[0], lm[mcp]);
+        final angle1 = _angleDeg(lm[mcp], lm[pip], lm[dip]);
+        final angle2 = _angleDeg(lm[pip], lm[dip], lm[tip]);
+        return tipDist > pipDist * 1.12 &&
+            tipDist > mcpDist * 1.28 &&
+            angle1 > 140.0 &&
+            angle2 > 138.0;
+      }
+
+      bool isFingerSemiCurled(int mcp, int pip, int dip, int tip) {
+        final tipDist = _dist(lm[0], lm[tip]);
+        final mcpDist = _dist(lm[0], lm[mcp]);
+        final tipToMcp = _dist(lm[mcp], lm[tip]) / palmSize;
       final angle = _angleDeg(lm[mcp], lm[pip], lm[tip]);
       return tipDist > mcpDist * 1.05 &&
           tipToMcp > 0.55 &&
