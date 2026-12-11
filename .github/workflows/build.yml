@@ -64,7 +64,7 @@ jobs:
         run: flutter test
 
       - name: Build Android Release APK
-        run: flutter build apk --release
+        run: flutter build apk --release --target-platform android-arm64,android-arm
 
       - name: Prepare named APK binary
         run: |
