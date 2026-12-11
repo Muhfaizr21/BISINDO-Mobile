@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Menu, X } from 'lucide-react';
-import { GooglePlayIcon, AppleIcon } from './StoreIcons';
+import { Menu, X, Download, ExternalLink } from 'lucide-react';
 import BrandLogo from './BrandLogo';
 
 /**
@@ -61,28 +60,27 @@ export default function Navbar({ onOpenDemo }) {
           ))}
         </nav>
 
-        {/* Right Actions - Google Play & App Store Downloads */}
+        {/* Right Actions - Download APK & GitHub Releases */}
         <div className="hidden md:flex items-center gap-2.5">
           <a
-            href="https://play.google.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-white/25 hover:border-white/50 bg-white/12 hover:bg-white/20 text-white text-xs font-w540 transition-all shadow-xs backdrop-blur-md cursor-pointer active:scale-[0.98]"
-            title="Unduh di Google Play Store"
+            href="https://github.com/Muhfaizr21/BISINDO-Mobile/releases/latest/download/bisindo-ai.apk"
+            download="bisindo-ai.apk"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-white/30 hover:border-white/55 bg-white/15 hover:bg-white/25 text-white text-xs font-w600 transition-all shadow-xs backdrop-blur-md cursor-pointer active:scale-[0.98]"
+            title="Download Android APK (bisindo-ai.apk)"
           >
-            <GooglePlayIcon className="w-4 h-4 shrink-0" />
-            <span>Google Play</span>
+            <Download className="w-4 h-4 shrink-0" />
+            <span>Download APK</span>
           </a>
 
           <a
-            href="https://www.apple.com/app-store/"
+            href="https://github.com/Muhfaizr21/BISINDO-Mobile/releases/latest"
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-white/20 hover:border-white/40 bg-black/40 hover:bg-black/60 text-white text-xs font-w540 transition-all shadow-xs backdrop-blur-md cursor-pointer active:scale-[0.98]"
-            title="Unduh di Apple App Store"
+            title="Lihat Daftar Rilis di GitHub"
           >
-            <AppleIcon className="w-4 h-4 shrink-0 fill-current text-white" />
-            <span>App Store</span>
+            <ExternalLink className="w-3.5 h-3.5 shrink-0 text-white" />
+            <span>GitHub Releases</span>
           </a>
         </div>
 
@@ -117,24 +115,23 @@ export default function Navbar({ onOpenDemo }) {
 
           <div className="pt-2 flex flex-col gap-2.5">
             <a
-              href="https://play.google.com"
-              target="_blank"
-              rel="noopener noreferrer"
+              href="https://github.com/Muhfaizr21/BISINDO-Mobile/releases/latest/download/bisindo-ai.apk"
+              download="bisindo-ai.apk"
               onClick={() => setMobileMenuOpen(false)}
-              className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg border border-white/25 bg-white/15 text-white font-w500 text-sm shadow-xs hover:bg-white/25"
+              className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg border border-white/30 bg-white/15 text-white font-w600 text-sm shadow-xs hover:bg-white/25"
             >
-              <GooglePlayIcon className="w-4 h-4 shrink-0" />
-              <span>Unduh di Google Play</span>
+              <Download className="w-4 h-4 shrink-0" />
+              <span>Download APK Android</span>
             </a>
             <a
-              href="https://www.apple.com/app-store/"
+              href="https://github.com/Muhfaizr21/BISINDO-Mobile/releases/latest"
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => setMobileMenuOpen(false)}
               className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg bg-black/50 text-white font-w500 text-sm shadow-xs hover:bg-black/70 border border-white/20"
             >
-              <AppleIcon className="w-4 h-4 shrink-0 fill-current" />
-              <span>Unduh di App Store</span>
+              <ExternalLink className="w-4 h-4 shrink-0" />
+              <span>GitHub Releases</span>
             </a>
           </div>
         </div>

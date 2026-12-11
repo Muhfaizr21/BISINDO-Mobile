@@ -1,6 +1,5 @@
 import React from 'react';
-import { ArrowRight } from 'lucide-react';
-import { GooglePlayIcon, AppleIcon } from './StoreIcons';
+import { ArrowRight, Download, ExternalLink } from 'lucide-react';
 
 /**
  * AtmosphericBanner component
@@ -46,42 +45,41 @@ export default function AtmosphericBanner({ onOpenDemo }) {
             <ArrowRight className="w-4 h-4 text-[#292827]" />
           </button>
 
-          {/* Store Download Badges directly underneath the button */}
+          {/* Direct APK & Release Badges directly underneath the button */}
           <div className="flex flex-wrap items-center gap-2.5">
-            {/* Google Play Store Badge */}
+            {/* Android APK Direct Download */}
             <a
-              href="https://play.google.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#111013]/90 hover:bg-[#111013] text-white border border-white/20 hover:border-white/40 shadow-sm transition-all duration-150 backdrop-blur-sm cursor-pointer active:scale-[0.98]"
-              title="Temukan di Google Play"
+              href="https://github.com/Muhfaizr21/BISINDO-Mobile/releases/latest/download/bisindo-ai.apk"
+              download="bisindo-ai.apk"
+              className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#111013]/90 hover:bg-[#111013] text-white border border-white/25 hover:border-white/45 shadow-sm transition-all duration-150 backdrop-blur-sm cursor-pointer active:scale-[0.98]"
+              title="Download Installer Android (.apk)"
             >
-              <GooglePlayIcon className="w-5 h-5 shrink-0" />
+              <Download className="w-4 h-4 shrink-0 text-white" />
               <div className="flex flex-col text-left leading-none">
                 <span className="text-[9px] uppercase tracking-wider text-white/70 font-w500">
-                  Temukan di
+                  Direct Download
                 </span>
                 <span className="text-[13px] font-w600 text-white tracking-tight mt-0.5">
-                  Google Play
+                  Android APK (.apk)
                 </span>
               </div>
             </a>
 
-            {/* Apple App Store Badge */}
+            {/* GitHub Releases Page */}
             <a
-              href="https://www.apple.com/app-store/"
+              href="https://github.com/Muhfaizr21/BISINDO-Mobile/releases/latest"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#111013]/90 hover:bg-[#111013] text-white border border-white/20 hover:border-white/40 shadow-sm transition-all duration-150 backdrop-blur-sm cursor-pointer active:scale-[0.98]"
-              title="Unduh di App Store"
+              className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#111013]/90 hover:bg-[#111013] text-white border border-white/25 hover:border-white/45 shadow-sm transition-all duration-150 backdrop-blur-sm cursor-pointer active:scale-[0.98]"
+              title="Buka GitHub Releases BISINDO-Mobile"
             >
-              <AppleIcon className="w-5 h-5 shrink-0 fill-white" />
+              <ExternalLink className="w-4 h-4 shrink-0 text-white" />
               <div className="flex flex-col text-left leading-none">
                 <span className="text-[9px] uppercase tracking-wider text-white/70 font-w500">
-                  Unduh di
+                  Versi &amp; Catatan Rilis
                 </span>
                 <span className="text-[13px] font-w600 text-white tracking-tight mt-0.5">
-                  App Store
+                  GitHub Releases
                 </span>
               </div>
             </a>

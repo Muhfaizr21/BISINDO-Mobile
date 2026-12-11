@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ArrowRight,
+  Download,
   Sparkles,
   Send,
   Camera,
@@ -66,7 +67,7 @@ export default function HeroSection({ onOpenDemo }) {
           Kamera, Kamus 3D, dan AI Bahasa Isyarat yang bekerja di setiap aplikasi dan tab
         </p>
 
-        <div className="mt-7">
+        <div className="mt-7 flex flex-wrap items-center justify-center gap-3.5">
           <button
             type="button"
             onClick={onOpenDemo}
@@ -79,6 +80,16 @@ export default function HeroSection({ onOpenDemo }) {
               <ArrowRight className="w-4 h-4 text-white transition-transform duration-300 group-hover:translate-x-1" />
             </span>
           </button>
+
+          <a
+            href="https://github.com/Muhfaizr21/BISINDO-Mobile/releases/latest/download/bisindo-ai.apk"
+            download="bisindo-ai.apk"
+            className="inline-flex items-center gap-2.5 px-5 py-3 rounded-full bg-white/15 hover:bg-white/25 border border-white/35 text-white text-sm font-w600 backdrop-blur-md shadow-md transition-all duration-200 cursor-pointer active:scale-[0.98]"
+            title="Download Installer Android (.apk) dari GitHub Releases"
+          >
+            <Download className="w-4 h-4 text-white shrink-0" />
+            <span>Download APK Android</span>
+          </a>
         </div>
       </div>
 
