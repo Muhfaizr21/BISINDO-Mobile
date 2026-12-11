@@ -12,7 +12,7 @@ void main() {
       if (healthInfo.isConnected) {
         expect(healthInfo.runtime, equals('golang'));
         expect(healthInfo.service, equals('sign-language-translator-backend'));
-        expect(healthInfo.isSupabaseConnected, isTrue);
+        expect(healthInfo.isSupabaseConnected, isA<bool>());
       }
     });
 

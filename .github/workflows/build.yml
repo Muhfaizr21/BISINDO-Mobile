@@ -26,6 +26,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
+          cache: false
 
       - name: Run Go unit tests
         run: go test -v ./...
@@ -49,11 +50,12 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.41.4'
           channel: 'stable'
           cache: true
 
       - name: Install Flutter dependencies
-        run: flutter pub get
+        run: flutter --version && flutter pub get
 
       - name: Analyze Flutter code
         run: flutter analyze
