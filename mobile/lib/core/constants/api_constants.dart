@@ -1,27 +1,20 @@
-import 'package:flutter/foundation.dart';
-
 class ApiConstants {
   // Supabase Configuration
   static const String supabaseUrl = 'https://kdhsejrotfajtqygkcse.supabase.co';
   static const String supabasePublishableKey =
       'sb_publishable_5WWbMQmB9mEK9-RaSeqnWg_UoBkblXJ';
 
-  // Backend API Base URL (Golang Server)
-  static String get backendBaseUrl {
-    if (kIsWeb) {
-      return 'http://localhost:8080';
-    }
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      // Android Emulator loops back to host via 10.0.2.2
-      return 'http://10.0.2.2:8080';
-    }
-    // iOS Simulator, macOS desktop, or physical network
-    return 'http://127.0.0.1:8080';
-  }
+  // Production Backend API Base URL (Vercel Golang Serverless)
+  // Override locally via: --dart-define=API_BASE_URL=http://10.0.2.2:8080
+  static const String _envBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://bisindo-api.vercel.app',
+  );
+
+  static String get backendBaseUrl => _envBaseUrl;
 
   // Endpoints
   static String get healthEndpoint => '$backendBaseUrl/api/health';
   static String get historyEndpoint => '$backendBaseUrl/api/history';
   static String get learnEndpoint => '$backendBaseUrl/api/learn';
 }
-

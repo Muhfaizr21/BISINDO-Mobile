@@ -17,5 +17,11 @@ func Handler(w http.ResponseWriter, r *http.Request) {
 	once.Do(func() {
 		_, appHandler = app.NewHandler()
 	})
+	if origPath := r.URL.Query().Get("__path"); origPath != "" {
+		r.URL.Path = origPath
+		q := r.URL.Query()
+		q.Del("__path")
+		r.URL.RawQuery = q.Encode()
+	}
 	appHandler.ServeHTTP(w, r)
 }
