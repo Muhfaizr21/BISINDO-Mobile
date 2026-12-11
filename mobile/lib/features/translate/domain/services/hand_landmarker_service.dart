@@ -1,4 +1,25 @@
+import 'dart:typed_data';
 import 'package:equatable/equatable.dart';
+
+class HandFrameInput {
+  final int width;
+  final int height;
+  final int rotationDegrees;
+  final String format;
+  final List<Uint8List> planes;
+  final List<int> bytesPerRow;
+  final List<int?> bytesPerPixel;
+
+  const HandFrameInput({
+    required this.width,
+    required this.height,
+    required this.rotationDegrees,
+    required this.format,
+    required this.planes,
+    required this.bytesPerRow,
+    required this.bytesPerPixel,
+  });
+}
 
 class LandmarkPoint extends Equatable {
   final double x;

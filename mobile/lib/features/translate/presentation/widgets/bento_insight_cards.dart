@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
 
@@ -562,7 +563,9 @@ class BentoInsightCards extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'On-Device WebGL kinematics aktif tanpa jeda',
+                      kIsWeb
+                          ? 'On-Device WebGL kinematics aktif tanpa jeda'
+                          : 'On-Device MediaPipe 21-Pts aktif tanpa jeda',
                       style: TextStyle(
                         fontSize: 11,
                         height: 1.35,

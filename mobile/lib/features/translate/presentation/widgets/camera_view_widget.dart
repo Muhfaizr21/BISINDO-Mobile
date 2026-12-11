@@ -3,12 +3,14 @@ import 'dart:math' as math;
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../data/datasources/bisindo_landmark_classifier.dart';
 import '../../domain/entities/gesture.dart';
 import '../../domain/entities/hand_landmarks.dart';
 import '../../domain/services/camera_service.dart';
+import '../../domain/services/hand_landmarker_service.dart';
 import 'hand_landmarks_painter.dart';
 
 class CameraViewWidget extends StatefulWidget {
@@ -37,13 +39,16 @@ class _CameraViewWidgetState extends State<CameraViewWidget>
     with WidgetsBindingObserver {
   bool _isLoading = true;
   Timer? _detectionTimer;
+  bool _isNativeStreamActive = false;
+  bool _isProcessingNativeFrame = false;
+  DateTime _lastNativeFrameAt = DateTime.fromMillisecondsSinceEpoch(0);
   List<HandSkeleton> _liveHands = const [];
   List<HandSkeleton> _prevHands = const [];
   Gesture? _liveGesture;
 
   String _candidateLabel = '';
-  int _holdFrames = 0;
-  static const int _requiredHoldFrames = 12; // ~0.5s steady hold for snappy detection
+  DateTime? _candidateHoldStartedAt;
+  static const int _requiredHoldMs = 500; // 0.5s steady hold for snappy detection
   DateTime? _lastConfirmedAt;
   String _lastConfirmedLabel = '';
   bool _gestureReleasedSinceLastConfirm = true;
@@ -56,9 +61,6 @@ class _CameraViewWidgetState extends State<CameraViewWidget>
     sl.handLandmarkerService.initialize();
     sl.tfliteClassifierService.initialize();
     _initializeCamera();
-    if (widget.isDetecting) {
-      _startRealtimeTracking();
-    }
   }
 
   @override
@@ -71,26 +73,39 @@ class _CameraViewWidgetState extends State<CameraViewWidget>
     }
   }
 
-  void _startRealtimeTracking() {
-    _detectionTimer?.cancel();
-    _holdFrames = 0;
-    _candidateLabel = '';
-    _prevHands = const [];
-    _detectionTimer = Timer.periodic(
-      const Duration(milliseconds: 45),
-      (_) => _processFrame(),
-    );
-  }
-
-  void _stopRealtimeTracking() {
+  Future<void> _startRealtimeTracking() async {
     _detectionTimer?.cancel();
     _detectionTimer = null;
+    _candidateHoldStartedAt = null;
+    _candidateLabel = '';
+    _prevHands = const [];
+
+    if (kIsWeb) {
+      _detectionTimer = Timer.periodic(
+        const Duration(milliseconds: 45),
+        (_) => _processWebFrame(),
+      );
+      return;
+    }
+
+    if (!widget.cameraService.isInitialized || _isNativeStreamActive) return;
+    _isNativeStreamActive = true;
+    await widget.cameraService.startImageStream(_onNativeCameraImage);
+  }
+
+  Future<void> _stopRealtimeTracking() async {
+    _detectionTimer?.cancel();
+    _detectionTimer = null;
+    if (_isNativeStreamActive) {
+      _isNativeStreamActive = false;
+      await widget.cameraService.stopImageStream();
+    }
     if (mounted) {
       setState(() {
         _liveHands = const [];
         _prevHands = const [];
         _liveGesture = null;
-        _holdFrames = 0;
+        _candidateHoldStartedAt = null;
         _candidateLabel = '';
       });
     }
@@ -117,12 +132,98 @@ class _CameraViewWidgetState extends State<CameraViewWidget>
     return true;
   }
 
-  Future<void> _processFrame() async {
+  int _resolveRotationDegrees(
+    CameraDescription camera,
+    DeviceOrientation deviceOrientation,
+    int imageWidth,
+    int imageHeight,
+  ) {
+    final sensorOrientation = camera.sensorOrientation;
+    int deviceDegrees = 0;
+    switch (deviceOrientation) {
+      case DeviceOrientation.portraitUp:
+        deviceDegrees = 0;
+        break;
+      case DeviceOrientation.landscapeLeft:
+        deviceDegrees = 90;
+        break;
+      case DeviceOrientation.portraitDown:
+        deviceDegrees = 180;
+        break;
+      case DeviceOrientation.landscapeRight:
+        deviceDegrees = 270;
+        break;
+    }
+
+    int rotationDegrees;
+    if (camera.lensDirection == CameraLensDirection.front) {
+      rotationDegrees = (sensorOrientation + deviceDegrees) % 360;
+    } else {
+      rotationDegrees = (sensorOrientation - deviceDegrees + 360) % 360;
+    }
+
+    final isUprightDevice = deviceOrientation == DeviceOrientation.portraitUp ||
+        deviceOrientation == DeviceOrientation.portraitDown;
+    final isAlreadyPortraitBuffer = imageHeight > imageWidth;
+    if (isUprightDevice && isAlreadyPortraitBuffer && (rotationDegrees == 90 || rotationDegrees == 270)) {
+      return deviceOrientation == DeviceOrientation.portraitDown ? 180 : 0;
+    }
+    return rotationDegrees;
+  }
+
+  Future<void> _onNativeCameraImage(CameraImage image) async {
+    if (!mounted || !widget.isDetecting || _isProcessingNativeFrame) return;
+
+    final now = DateTime.now();
+    if (now.difference(_lastNativeFrameAt).inMilliseconds < 50) return;
+
+    final camera = widget.cameraService.currentCamera;
+    final controller = widget.cameraService.controller;
+    if (camera == null || controller == null || !controller.value.isInitialized) {
+      return;
+    }
+
+    _isProcessingNativeFrame = true;
+    _lastNativeFrameAt = now;
+
+    try {
+      final rotationDegrees = _resolveRotationDegrees(
+        camera,
+        controller.value.deviceOrientation,
+        image.width,
+        image.height,
+      );
+      final format =
+          image.format.group == ImageFormatGroup.nv21 ? 'nv21' : 'yuv420';
+      final frameInput = HandFrameInput(
+        width: image.width,
+        height: image.height,
+        rotationDegrees: rotationDegrees,
+        format: format,
+        planes: image.planes.map((p) => p.bytes).toList(growable: false),
+        bytesPerRow:
+            image.planes.map((p) => p.bytesPerRow).toList(growable: false),
+        bytesPerPixel:
+            image.planes.map((p) => p.bytesPerPixel).toList(growable: false),
+      );
+
+      final results = await sl.handLandmarkerService.detect(frameInput);
+      if (!mounted || !widget.isDetecting) return;
+      _handleLandmarkerResults(results);
+    } finally {
+      _isProcessingNativeFrame = false;
+    }
+  }
+
+  Future<void> _processWebFrame() async {
     if (!mounted || !widget.isDetecting) return;
 
     final results = await sl.handLandmarkerService.detect(null);
     if (!mounted || !widget.isDetecting) return;
+    _handleLandmarkerResults(results);
+  }
 
+  void _handleLandmarkerResults(List<HandLandmarkerResult> results) {
     if (results.isEmpty) {
       _releasedFrameCount++;
       if (_releasedFrameCount >= 4) {
@@ -133,7 +234,7 @@ class _CameraViewWidgetState extends State<CameraViewWidget>
           _liveHands = const [];
           _prevHands = const [];
           _liveGesture = null;
-          _holdFrames = 0;
+          _candidateHoldStartedAt = null;
           _candidateLabel = '';
         });
       }
@@ -160,17 +261,16 @@ class _CameraViewWidgetState extends State<CameraViewWidget>
     final isValidGesture =
         classified.label.isNotEmpty && classified.confidence >= 0.88;
 
+    final now = DateTime.now();
     if (isValidGesture && isSteady) {
       _releasedFrameCount = 0;
-      if (classified.label == _candidateLabel) {
-        _holdFrames++;
-      } else {
+      if (classified.label != _candidateLabel || _candidateHoldStartedAt == null) {
         _candidateLabel = classified.label;
-        _holdFrames = 1;
+        _candidateHoldStartedAt = now;
       }
 
-      if (_holdFrames >= _requiredHoldFrames) {
-        final now = DateTime.now();
+      final heldMs = now.difference(_candidateHoldStartedAt!).inMilliseconds;
+      if (heldMs >= _requiredHoldMs) {
         final isNewGesture = _lastConfirmedLabel != classified.label;
         final cooldownPassed = _lastConfirmedAt == null ||
             isNewGesture ||
@@ -181,12 +281,12 @@ class _CameraViewWidgetState extends State<CameraViewWidget>
           _lastConfirmedAt = now;
           _lastConfirmedLabel = classified.label;
           _gestureReleasedSinceLastConfirm = false;
-          _holdFrames = 0;
+          _candidateHoldStartedAt = null;
           widget.onGestureConfirmed?.call(classified);
         }
       }
     } else if (!isValidGesture) {
-      _holdFrames = 0;
+      _candidateHoldStartedAt = null;
       _candidateLabel = '';
       _releasedFrameCount++;
       if (_releasedFrameCount >= 5) {
@@ -201,10 +301,14 @@ class _CameraViewWidgetState extends State<CameraViewWidget>
   }
 
   Future<void> _initializeCamera() async {
+    _isNativeStreamActive = false;
     setState(() => _isLoading = true);
     await widget.cameraService.initialize();
     if (mounted) {
       setState(() => _isLoading = false);
+      if (widget.isDetecting && widget.cameraService.isInitialized) {
+        await _startRealtimeTracking();
+      }
     }
   }
 
@@ -216,6 +320,7 @@ class _CameraViewWidgetState extends State<CameraViewWidget>
     }
 
     if (state == AppLifecycleState.inactive) {
+      _isNativeStreamActive = false;
       widget.cameraService.dispose();
     } else if (state == AppLifecycleState.resumed) {
       _initializeCamera();
@@ -225,6 +330,7 @@ class _CameraViewWidgetState extends State<CameraViewWidget>
   @override
   void dispose() {
     _detectionTimer?.cancel();
+    _isNativeStreamActive = false;
     WidgetsBinding.instance.removeObserver(this);
     widget.cameraService.dispose();
     super.dispose();
@@ -337,8 +443,10 @@ class _CameraViewWidgetState extends State<CameraViewWidget>
         CameraLensDirection.front;
     final activeHands =
         _liveHands.isNotEmpty ? _liveHands : widget.detectedHands;
-    final holdProgress =
-        (_holdFrames / _requiredHoldFrames).clamp(0.0, 1.0);
+    final heldMs = _candidateHoldStartedAt == null
+        ? 0
+        : DateTime.now().difference(_candidateHoldStartedAt!).inMilliseconds;
+    final holdProgress = (heldMs / _requiredHoldMs).clamp(0.0, 1.0);
 
     return Container(
       decoration: BoxDecoration(
@@ -364,18 +472,13 @@ class _CameraViewWidgetState extends State<CameraViewWidget>
           children: [
             // Live Camera Preview with synchronized 21-point Hand Skeleton
             SizedBox(
-              height: 380,
+              height: 400,
               width: double.infinity,
               child: FittedBox(
                 fit: BoxFit.cover,
                 clipBehavior: Clip.hardEdge,
                 child: SizedBox(
-                  width: 380 *
-                      ((controller.value.isInitialized &&
-                              controller.value.aspectRatio > 0)
-                          ? controller.value.aspectRatio
-                          : (4.0 / 3.0)),
-                  height: 380,
+                  width: 400,
                   child: CameraPreview(
                     controller,
                     child: CustomPaint(
@@ -525,8 +628,15 @@ class _CameraViewWidgetState extends State<CameraViewWidget>
                     IconButton.filledTonal(
                       tooltip: 'Ganti Kamera',
                       onPressed: () async {
+                        await _stopRealtimeTracking();
                         await widget.cameraService.switchCamera();
-                        if (mounted) setState(() {});
+                        if (mounted) {
+                          if (widget.isDetecting &&
+                              widget.cameraService.isInitialized) {
+                            await _startRealtimeTracking();
+                          }
+                          if (mounted) setState(() {});
+                        }
                       },
                       icon: const Icon(Icons.cameraswitch, color: Colors.white, size: 18),
                       style: IconButton.styleFrom(

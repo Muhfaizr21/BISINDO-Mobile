@@ -1,4 +1,5 @@
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import '../../domain/services/camera_service.dart';
 
 class CameraServiceImpl implements CameraService {
@@ -53,11 +54,17 @@ class CameraServiceImpl implements CameraService {
   Future<void> _initController(CameraDescription camera) async {
     await _controller?.dispose();
 
+    final imageFormatGroup = kIsWeb
+        ? ImageFormatGroup.yuv420
+        : (defaultTargetPlatform == TargetPlatform.android
+            ? ImageFormatGroup.nv21
+            : ImageFormatGroup.bgra8888);
+
     final controller = CameraController(
       camera,
       ResolutionPreset.medium,
       enableAudio: false,
-      imageFormatGroup: ImageFormatGroup.yuv420,
+      imageFormatGroup: imageFormatGroup,
     );
 
     try {
@@ -73,6 +80,7 @@ class CameraServiceImpl implements CameraService {
   Future<void> switchCamera() async {
     if (_cameras.length < 2) return;
 
+    await stopImageStream();
     _selectedCameraIndex = (_selectedCameraIndex + 1) % _cameras.length;
     await _initController(_cameras[_selectedCameraIndex]);
   }
