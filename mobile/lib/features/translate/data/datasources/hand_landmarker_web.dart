@@ -11,7 +11,11 @@ external JSString? _bisindoDetectFrameJson();
 class HandLandmarkerPlaceholderDataSource implements HandLandmarkerService {
   bool _isInitialized = false;
 
+  @override
   bool get isInitialized => _isInitialized;
+
+  @override
+  String? get initializationError => null;
 
   @override
   Future<void> initialize() async {

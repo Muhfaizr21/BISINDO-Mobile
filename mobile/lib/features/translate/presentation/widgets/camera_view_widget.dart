@@ -31,6 +31,49 @@ class CameraViewWidget extends StatefulWidget {
     this.targetMode = BisindoTargetMode.alphabet,
   });
 
+  /// Computes clockwise degrees needed to rotate a raw camera sensor buffer
+  /// to upright display orientation before running MediaPipe inference.
+  static int resolveRotationDegrees(
+    CameraDescription camera,
+    DeviceOrientation deviceOrientation,
+    int imageWidth,
+    int imageHeight,
+  ) {
+    final sensorOrientation = camera.sensorOrientation;
+    int deviceDegrees = 0;
+    switch (deviceOrientation) {
+      case DeviceOrientation.portraitUp:
+        deviceDegrees = 0;
+        break;
+      case DeviceOrientation.landscapeLeft:
+        deviceDegrees = 90;
+        break;
+      case DeviceOrientation.portraitDown:
+        deviceDegrees = 180;
+        break;
+      case DeviceOrientation.landscapeRight:
+        deviceDegrees = 270;
+        break;
+    }
+
+    int rotationDegrees;
+    if (camera.lensDirection == CameraLensDirection.front) {
+      rotationDegrees = (sensorOrientation + deviceDegrees) % 360;
+    } else {
+      rotationDegrees = (sensorOrientation - deviceDegrees + 360) % 360;
+    }
+
+    final isUprightDevice = deviceOrientation == DeviceOrientation.portraitUp ||
+        deviceOrientation == DeviceOrientation.portraitDown;
+    final isAlreadyPortraitBuffer = imageHeight > imageWidth;
+    if (isUprightDevice &&
+        isAlreadyPortraitBuffer &&
+        (rotationDegrees == 90 || rotationDegrees == 270)) {
+      return deviceOrientation == DeviceOrientation.portraitDown ? 180 : 0;
+    }
+    return rotationDegrees;
+  }
+
   @override
   State<CameraViewWidget> createState() => _CameraViewWidgetState();
 }
@@ -58,7 +101,9 @@ class _CameraViewWidgetState extends State<CameraViewWidget>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    sl.handLandmarkerService.initialize();
+    sl.handLandmarkerService.initialize().then((_) {
+      if (mounted) setState(() {});
+    });
     sl.tfliteClassifierService.initialize();
     _initializeCamera();
   }
@@ -132,45 +177,6 @@ class _CameraViewWidgetState extends State<CameraViewWidget>
     return true;
   }
 
-  int _resolveRotationDegrees(
-    CameraDescription camera,
-    DeviceOrientation deviceOrientation,
-    int imageWidth,
-    int imageHeight,
-  ) {
-    final sensorOrientation = camera.sensorOrientation;
-    int deviceDegrees = 0;
-    switch (deviceOrientation) {
-      case DeviceOrientation.portraitUp:
-        deviceDegrees = 0;
-        break;
-      case DeviceOrientation.landscapeLeft:
-        deviceDegrees = 90;
-        break;
-      case DeviceOrientation.portraitDown:
-        deviceDegrees = 180;
-        break;
-      case DeviceOrientation.landscapeRight:
-        deviceDegrees = 270;
-        break;
-    }
-
-    int rotationDegrees;
-    if (camera.lensDirection == CameraLensDirection.front) {
-      rotationDegrees = (sensorOrientation + deviceDegrees) % 360;
-    } else {
-      rotationDegrees = (sensorOrientation - deviceDegrees + 360) % 360;
-    }
-
-    final isUprightDevice = deviceOrientation == DeviceOrientation.portraitUp ||
-        deviceOrientation == DeviceOrientation.portraitDown;
-    final isAlreadyPortraitBuffer = imageHeight > imageWidth;
-    if (isUprightDevice && isAlreadyPortraitBuffer && (rotationDegrees == 90 || rotationDegrees == 270)) {
-      return deviceOrientation == DeviceOrientation.portraitDown ? 180 : 0;
-    }
-    return rotationDegrees;
-  }
-
   Future<void> _onNativeCameraImage(CameraImage image) async {
     if (!mounted || !widget.isDetecting || _isProcessingNativeFrame) return;
 
@@ -187,14 +193,16 @@ class _CameraViewWidgetState extends State<CameraViewWidget>
     _lastNativeFrameAt = now;
 
     try {
-      final rotationDegrees = _resolveRotationDegrees(
+      final rotationDegrees = CameraViewWidget.resolveRotationDegrees(
         camera,
         controller.value.deviceOrientation,
         image.width,
         image.height,
       );
-      final format =
-          image.format.group == ImageFormatGroup.nv21 ? 'nv21' : 'yuv420';
+      final format = (image.format.group == ImageFormatGroup.nv21 ||
+              image.planes.length == 1)
+          ? 'nv21'
+          : 'yuv420';
       final frameInput = HandFrameInput(
         width: image.width,
         height: image.height,
@@ -703,48 +711,73 @@ class _CameraViewWidgetState extends State<CameraViewWidget>
             Positioned(
               bottom: 14,
               left: 14,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: AppColors.surface.withValues(alpha: 0.90),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: widget.isDetecting
-                        ? (_liveHands.isNotEmpty
-                            ? AppColors.accentGreen
-                            : AppColors.accentAmber)
-                        : AppColors.borderLight,
-                    width: 1.0,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: widget.isDetecting
-                            ? (_liveHands.isNotEmpty
+              right: 14,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Builder(
+                  builder: (context) {
+                    final initError = sl.handLandmarkerService.initializationError;
+                    final isNativeReady = kIsWeb || sl.handLandmarkerService.isInitialized;
+                    final statusColor = !widget.isDetecting
+                        ? AppColors.textMuted
+                        : (initError != null
+                            ? const Color(0xFFEF4444)
+                            : (_liveHands.isNotEmpty
                                 ? AppColors.accentGreen
-                                : AppColors.accentAmber)
-                            : AppColors.textMuted,
+                                : AppColors.accentAmber));
+                    final statusText = !widget.isDetecting
+                        ? 'Standby'
+                        : (initError != null
+                            ? 'AI Error: $initError'
+                            : (!isNativeReady
+                                ? 'Memuat AI MediaPipe...'
+                                : (_liveHands.isNotEmpty
+                                    ? 'Tangan Terdeteksi (${_liveHands.length})'
+                                    : 'Arahkan Tangan ke Kamera')));
+
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      widget.isDetecting
-                          ? (_liveHands.isNotEmpty
-                              ? 'Tangan Terdeteksi (${_liveHands.length})'
-                              : 'Arahkan Tangan ke Kamera')
-                          : 'Standby',
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.bold,
+                      decoration: BoxDecoration(
+                        color: AppColors.surface.withValues(alpha: 0.90),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: widget.isDetecting
+                              ? statusColor
+                              : AppColors.borderLight,
+                          width: 1.0,
+                        ),
                       ),
-                    ),
-                  ],
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: statusColor,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              statusText,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.textPrimary,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ),
             ),

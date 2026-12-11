@@ -54,6 +54,8 @@ class HandLandmarkerResult extends Equatable {
 /// Interface for hand landmark detection.
 /// Initially implemented as a placeholder, to be integrated with MediaPipe Hand Landmarker later.
 abstract class HandLandmarkerService {
+  bool get isInitialized => true;
+  String? get initializationError => null;
   Future<void> initialize();
   Future<List<HandLandmarkerResult>> detect(dynamic imageInput);
   Future<void> dispose();

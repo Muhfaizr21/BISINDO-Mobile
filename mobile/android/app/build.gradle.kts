@@ -46,10 +46,15 @@ android {
             excludes += setOf("**/x86/**", "**/x86_64/**")
         }
     }
+
+    androidResources {
+        noCompress += listOf("task", "tflite", "lite")
+    }
 }
 
 dependencies {
     implementation("com.google.mediapipe:tasks-vision:0.10.29")
+    testImplementation("junit:junit:4.13.2")
 }
 
 flutter {

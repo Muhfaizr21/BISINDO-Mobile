@@ -66,10 +66,14 @@ jobs:
       - name: Build Android Release APK
         run: flutter build apk --release --target-platform android-arm64,android-arm
 
-      - name: Prepare named APK binary
+      - name: Run Android Kotlin unit tests
+        run: ./android/gradlew -p android :app:testReleaseUnitTest -Ptarget-platform=android-arm64,android-arm --console=plain
+
+      - name: Verify APK bundle & uncompressed MediaPipe task model
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/bisindo-ai.apk
           ls -lh build/app/outputs/flutter-apk/
+          unzip -v build/app/outputs/flutter-apk/bisindo-ai.apk | grep "hand_landmarker.task" | grep -q "Stored"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4

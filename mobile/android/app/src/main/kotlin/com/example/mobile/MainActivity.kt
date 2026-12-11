@@ -37,33 +37,76 @@ class MainActivity : FlutterActivity() {
                 "initialize" -> {
                     mlExecutor.execute {
                         if (isDisposed) {
-                            mainHandler.post { result.success(false) }
+                            mainHandler.post {
+                                result.success(
+                                    mapOf(
+                                        "initialized" to false,
+                                        "delegate" to null,
+                                        "error" to "Activity disposed",
+                                    ),
+                                )
+                            }
                             return@execute
                         }
-                        val ok = handLandmarkerHelper?.initializeBlocking() ?: false
-                        mainHandler.post { result.success(ok) }
+                        val status = handLandmarkerHelper?.initializeBlocking()
+                        mainHandler.post {
+                            result.success(
+                                mapOf(
+                                    "initialized" to (status?.initialized ?: false),
+                                    "delegate" to status?.delegate,
+                                    "error" to status?.error,
+                                ),
+                            )
+                        }
                     }
                 }
                 "detectFrame" -> {
                     val args = call.arguments as? Map<*, *>
                     if (args == null || isDisposed || isDetectingFrame) {
-                        result.success(emptyList<Map<String, Any>>())
+                        result.success(
+                            mapOf(
+                                "hands" to emptyList<Map<String, Any>>(),
+                                "initialized" to true,
+                                "error" to null,
+                            ),
+                        )
                         return@setMethodCallHandler
                     }
                     isDetectingFrame = true
                     mlExecutor.execute {
-                        val hands = try {
+                        val response = try {
                             if (isDisposed) {
-                                emptyList()
+                                HandLandmarkerHelper.DetectionResponse(
+                                    hands = emptyList(),
+                                    initialized = false,
+                                    error = "Activity disposed",
+                                )
                             } else {
-                                handLandmarkerHelper?.detectFrame(args) ?: emptyList()
+                                handLandmarkerHelper?.detectFrame(args)
+                                    ?: HandLandmarkerHelper.DetectionResponse(
+                                        hands = emptyList(),
+                                        initialized = false,
+                                        error = "Helper unavailable",
+                                    )
                             }
-                        } catch (_: Throwable) {
-                            emptyList()
+                        } catch (t: Throwable) {
+                            HandLandmarkerHelper.DetectionResponse(
+                                hands = emptyList(),
+                                initialized = false,
+                                error = "${t.javaClass.simpleName}: ${t.message}",
+                            )
                         } finally {
                             isDetectingFrame = false
                         }
-                        mainHandler.post { result.success(hands) }
+                        mainHandler.post {
+                            result.success(
+                                mapOf(
+                                    "hands" to response.hands,
+                                    "initialized" to response.initialized,
+                                    "error" to response.error,
+                                ),
+                            )
+                        }
                     }
                 }
                 "dispose" -> {

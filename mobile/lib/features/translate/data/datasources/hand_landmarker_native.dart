@@ -9,27 +9,44 @@ class HandLandmarkerPlaceholderDataSource implements HandLandmarkerService {
   );
 
   bool _isInitialized = false;
+  String? _initializationError;
 
+  @override
   bool get isInitialized => _isInitialized;
+
+  @override
+  String? get initializationError => _initializationError;
 
   @override
   Future<void> initialize() async {
     if (defaultTargetPlatform != TargetPlatform.android) {
       _isInitialized = true;
+      _initializationError = null;
       return;
     }
 
     try {
-      final ok = await _channel.invokeMethod<bool>('initialize');
-      _isInitialized = ok ?? false;
+      final rawResult = await _channel.invokeMethod<dynamic>('initialize');
+      if (rawResult is Map) {
+        _isInitialized = rawResult['initialized'] == true;
+        _initializationError = rawResult['error'] as String?;
+      } else if (rawResult is bool) {
+        _isInitialized = rawResult;
+        _initializationError = rawResult ? null : 'MediaPipe gagal diinisialisasi';
+      } else {
+        _isInitialized = false;
+        _initializationError = 'Respons inisialisasi MediaPipe tidak valid';
+      }
     } on MissingPluginException {
       _isInitialized = false;
+      _initializationError = null;
     } catch (e) {
       dev.log(
         'Native HandLandmarker init failed: $e',
         name: 'HandLandmarkerNative',
       );
       _isInitialized = false;
+      _initializationError = e.toString();
     }
   }
 
@@ -41,7 +58,7 @@ class HandLandmarkerPlaceholderDataSource implements HandLandmarkerService {
     }
 
     try {
-      final rawHands = await _channel.invokeMethod<List<dynamic>>(
+      final rawResponse = await _channel.invokeMethod<dynamic>(
         'detectFrame',
         <String, dynamic>{
           'width': imageInput.width,
@@ -53,6 +70,25 @@ class HandLandmarkerPlaceholderDataSource implements HandLandmarkerService {
           'bytesPerPixel': imageInput.bytesPerPixel,
         },
       );
+
+      final List<dynamic>? rawHands;
+      if (rawResponse is Map) {
+        if (rawResponse.containsKey('initialized')) {
+          _isInitialized = rawResponse['initialized'] == true;
+        }
+        final runtimeError = rawResponse['error'] as String?;
+        if (runtimeError != null && runtimeError.isNotEmpty) {
+          _initializationError = runtimeError;
+        } else if (_isInitialized) {
+          _initializationError = null;
+        }
+        rawHands = rawResponse['hands'] as List<dynamic>?;
+      } else if (rawResponse is List) {
+        _isInitialized = true;
+        rawHands = rawResponse;
+      } else {
+        rawHands = null;
+      }
 
       if (rawHands == null || rawHands.isEmpty) return const [];
 
@@ -102,6 +138,7 @@ class HandLandmarkerPlaceholderDataSource implements HandLandmarkerService {
   @override
   Future<void> dispose() async {
     _isInitialized = false;
+    _initializationError = null;
     if (defaultTargetPlatform != TargetPlatform.android) return;
     try {
       await _channel.invokeMethod<void>('dispose');

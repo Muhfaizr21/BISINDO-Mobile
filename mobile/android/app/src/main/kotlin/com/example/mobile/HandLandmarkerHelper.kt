@@ -10,10 +10,14 @@ import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarkerResult
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /**
- * Wraps MediaPipe HandLandmarker in VIDEO mode for low-latency on-device
- * 21-point hand skeleton detection from CameraX NV21 / YUV420 frames.
+ * Wraps MediaPipe HandLandmarker in VIDEO mode for on-device 21-point hand
+ * skeleton detection. Uses CPU (XNNPACK) delegate by default for universal
+ * compatibility across Android SoCs, and falls back to loading the model via
+ * direct ByteBuffer if openFd on compressed APK assets ever fails.
  */
 class HandLandmarkerHelper(private val context: Context) {
 
@@ -22,68 +26,145 @@ class HandLandmarkerHelper(private val context: Context) {
         private const val MODEL_ASSET_PATH = "hand_landmarker.task"
     }
 
+    data class InitStatus(
+        val initialized: Boolean,
+        val delegate: String?,
+        val error: String?,
+    )
+
+    data class DetectionResponse(
+        val hands: List<Map<String, Any>>,
+        val initialized: Boolean,
+        val error: String?,
+    )
+
     private var handLandmarker: HandLandmarker? = null
+    private var activeDelegateName: String? = null
+    private var lastInitError: String? = null
     private var argbBuffer: IntArray = IntArray(0)
     private var reusableBitmap: Bitmap? = null
     private var lastTimestampMs: Long = 0L
 
-    fun initializeBlocking(): Boolean {
-        if (handLandmarker != null) return true
+    fun initializeBlocking(): InitStatus {
+        handLandmarker?.let {
+            return InitStatus(initialized = true, delegate = activeDelegateName, error = null)
+        }
 
-        handLandmarker = createLandmarker(Delegate.GPU) ?: createLandmarker(Delegate.CPU)
-        return handLandmarker != null
+        val errors = mutableListOf<String>()
+
+        // 1. CPU (XNNPACK) via uncompressed asset path (preferred) or direct ByteBuffer
+        createWithAssetPath(Delegate.CPU, errors)?.let {
+            handLandmarker = it
+            activeDelegateName = "CPU"
+            lastInitError = null
+            return InitStatus(initialized = true, delegate = "CPU", error = null)
+        }
+        createWithAssetBuffer(Delegate.CPU, errors)?.let {
+            handLandmarker = it
+            activeDelegateName = "CPU_BUFFER"
+            lastInitError = null
+            return InitStatus(initialized = true, delegate = "CPU_BUFFER", error = null)
+        }
+
+        // 2. Fallback to GPU delegate if CPU creation ever failed
+        createWithAssetPath(Delegate.GPU, errors)?.let {
+            handLandmarker = it
+            activeDelegateName = "GPU"
+            lastInitError = null
+            return InitStatus(initialized = true, delegate = "GPU", error = null)
+        }
+
+        lastInitError = errors.joinToString(" | ").ifBlank { "HandLandmarker init failed" }
+        Log.e(TAG, "Initialization failed: $lastInitError")
+        return InitStatus(initialized = false, delegate = null, error = lastInitError)
     }
 
-    private fun createLandmarker(delegate: Delegate): HandLandmarker? {
+    private fun createWithAssetPath(delegate: Delegate, errors: MutableList<String>): HandLandmarker? {
         return try {
             val baseOptions = BaseOptions.builder()
                 .setModelAssetPath(MODEL_ASSET_PATH)
                 .setDelegate(delegate)
                 .build()
-
-            val options = HandLandmarker.HandLandmarkerOptions.builder()
-                .setBaseOptions(baseOptions)
-                .setRunningMode(RunningMode.VIDEO)
-                .setNumHands(2)
-                .setMinHandDetectionConfidence(0.45f)
-                .setMinHandPresenceConfidence(0.45f)
-                .setMinTrackingConfidence(0.45f)
-                .build()
-
-            HandLandmarker.createFromOptions(context, options)
+            buildLandmarker(baseOptions)
         } catch (t: Throwable) {
-            Log.w(TAG, "Failed to init HandLandmarker with delegate=$delegate: ${t.message}")
+            val msg = "path/$delegate: ${t.javaClass.simpleName}: ${t.message}"
+            Log.w(TAG, msg)
+            errors.add(msg)
             null
         }
     }
 
+    private fun createWithAssetBuffer(delegate: Delegate, errors: MutableList<String>): HandLandmarker? {
+        return try {
+            val bytes = context.assets.open(MODEL_ASSET_PATH).use { it.readBytes() }
+            val buffer = ByteBuffer.allocateDirect(bytes.size).apply {
+                order(ByteOrder.nativeOrder())
+                put(bytes)
+                rewind()
+            }
+            val baseOptions = BaseOptions.builder()
+                .setModelAssetBuffer(buffer)
+                .setDelegate(delegate)
+                .build()
+            buildLandmarker(baseOptions)
+        } catch (t: Throwable) {
+            val msg = "buffer/$delegate: ${t.javaClass.simpleName}: ${t.message}"
+            Log.w(TAG, msg)
+            errors.add(msg)
+            null
+        }
+    }
+
+    private fun buildLandmarker(baseOptions: BaseOptions): HandLandmarker {
+        val options = HandLandmarker.HandLandmarkerOptions.builder()
+            .setBaseOptions(baseOptions)
+            .setRunningMode(RunningMode.VIDEO)
+            .setNumHands(2)
+            .setMinHandDetectionConfidence(0.45f)
+            .setMinHandPresenceConfidence(0.45f)
+            .setMinTrackingConfidence(0.45f)
+            .build()
+
+        return HandLandmarker.createFromOptions(context, options)
+    }
+
     @Suppress("UNCHECKED_CAST")
-    fun detectFrame(args: Map<*, *>): List<Map<String, Any>> {
+    fun detectFrame(args: Map<*, *>): DetectionResponse {
         val landmarker = handLandmarker ?: run {
-            if (!initializeBlocking()) return emptyList()
-            handLandmarker ?: return emptyList()
+            val status = initializeBlocking()
+            handLandmarker ?: return DetectionResponse(
+                hands = emptyList(),
+                initialized = false,
+                error = status.error,
+            )
         }
 
         val width = (args["width"] as? Number)?.toInt() ?: 0
         val height = (args["height"] as? Number)?.toInt() ?: 0
-        if (width <= 0 || height <= 0) return emptyList()
-
         val rawRotation = (args["rotationDegrees"] as? Number)?.toInt() ?: 0
-        val rotationDegrees = ((rawRotation % 360) + 360) % 360
-        val format = args["format"] as? String ?: "nv21"
-        val planes = args["planes"] as? List<*> ?: return emptyList()
+        val format = args["format"] as? String ?: "yuv420"
+        val planes = args["planes"] as? List<*> ?: emptyList<Any>()
         val bytesPerRow = args["bytesPerRow"] as? List<*>
         val bytesPerPixel = args["bytesPerPixel"] as? List<*>
 
-        val bitmap = decodeAndRotateToBitmap(
+        val decoded = YuvFrameDecoder.decodeToRotatedArgb(
             format = format,
             planes = planes,
             bytesPerRow = bytesPerRow,
             bytesPerPixel = bytesPerPixel,
             width = width,
             height = height,
-            rotationDegrees = rotationDegrees,
-        ) ?: return emptyList()
+            rotationDegrees = rawRotation,
+            reuseBuffer = argbBuffer,
+        ) ?: return DetectionResponse(
+            hands = emptyList(),
+            initialized = true,
+            error = "Invalid camera frame ($format ${width}x$height)",
+        )
+
+        argbBuffer = decoded.argbPixels
+        val bitmap = obtainBitmap(decoded.width, decoded.height)
+        bitmap.setPixels(decoded.argbPixels, 0, decoded.width, 0, 0, decoded.width, decoded.height)
 
         val mpImage = BitmapImageBuilder(bitmap).build()
         return try {
@@ -92,155 +173,37 @@ class HandLandmarkerHelper(private val context: Context) {
             lastTimestampMs = timestampMs
 
             val result = landmarker.detectForVideo(mpImage, timestampMs)
-            serializeResult(result)
+            DetectionResponse(
+                hands = serializeResult(result),
+                initialized = true,
+                error = null,
+            )
         } catch (t: Throwable) {
-            Log.w(TAG, "detectForVideo error: ${t.message}")
-            emptyList()
+            val msg = "${t.javaClass.simpleName}: ${t.message}"
+            Log.w(TAG, "detectForVideo error: $msg")
+            DetectionResponse(
+                hands = emptyList(),
+                initialized = true,
+                error = msg,
+            )
         } finally {
             mpImage.close()
         }
     }
 
-    private fun decodeAndRotateToBitmap(
-        format: String,
-        planes: List<*>,
-        bytesPerRow: List<*>?,
-        bytesPerPixel: List<*>?,
-        width: Int,
-        height: Int,
-        rotationDegrees: Int,
-    ): Bitmap? {
-        val step = if (maxOf(width, height) > 720) 2 else 1
-        val srcW = width / step
-        val srcH = height / step
-        if (srcW <= 0 || srcH <= 0) return null
-
-        val outW = if (rotationDegrees == 90 || rotationDegrees == 270) srcH else srcW
-        val outH = if (rotationDegrees == 90 || rotationDegrees == 270) srcW else srcH
-        val totalPixels = outW * outH
-
-        if (argbBuffer.size != totalPixels) {
-            argbBuffer = IntArray(totalPixels)
-        }
-
-        if (format == "nv21" || planes.size == 1) {
-            val nv21 = planes.getOrNull(0) as? ByteArray ?: return null
-            val ySize = width * height
-            if (nv21.size < ySize + (width * height) / 2) return null
-
-            for (sy in 0 until srcH) {
-                val origY = sy * step
-                val yRowOffset = origY * width
-                val uvRowOffset = ySize + (origY shr 1) * width
-                for (sx in 0 until srcW) {
-                    val origX = sx * step
-                    val yVal = nv21[yRowOffset + origX].toInt() and 0xFF
-                    val uvIndex = uvRowOffset + (origX and 1.inv())
-                    if (uvIndex + 1 >= nv21.size) continue
-                    val vVal = (nv21[uvIndex].toInt() and 0xFF) - 128
-                    val uVal = (nv21[uvIndex + 1].toInt() and 0xFF) - 128
-                    writeRotatedPixel(
-                        sx = sx,
-                        sy = sy,
-                        srcW = srcW,
-                        srcH = srcH,
-                        outW = outW,
-                        rotationDegrees = rotationDegrees,
-                        color = yuvToArgb(yVal, uVal, vVal),
-                    )
-                }
-            }
-        } else if (planes.size >= 3) {
-            val yPlane = planes.getOrNull(0) as? ByteArray ?: return null
-            val uPlane = planes.getOrNull(1) as? ByteArray ?: return null
-            val vPlane = planes.getOrNull(2) as? ByteArray ?: return null
-            val yStride = (bytesPerRow?.getOrNull(0) as? Number)?.toInt() ?: width
-            val uvStride = (bytesPerRow?.getOrNull(1) as? Number)?.toInt() ?: width
-            val uvPixelStride = (bytesPerPixel?.getOrNull(1) as? Number)?.toInt() ?: 1
-
-            for (sy in 0 until srcH) {
-                val origY = sy * step
-                val yRowOffset = origY * yStride
-                val uvRowOffset = (origY shr 1) * uvStride
-                for (sx in 0 until srcW) {
-                    val origX = sx * step
-                    val yIdx = yRowOffset + origX
-                    val uvIdx = uvRowOffset + (origX shr 1) * uvPixelStride
-                    if (yIdx >= yPlane.size || uvIdx >= uPlane.size || uvIdx >= vPlane.size) continue
-
-                    val yVal = yPlane[yIdx].toInt() and 0xFF
-                    val uVal = (uPlane[uvIdx].toInt() and 0xFF) - 128
-                    val vVal = (vPlane[uvIdx].toInt() and 0xFF) - 128
-                    writeRotatedPixel(
-                        sx = sx,
-                        sy = sy,
-                        srcW = srcW,
-                        srcH = srcH,
-                        outW = outW,
-                        rotationDegrees = rotationDegrees,
-                        color = yuvToArgb(yVal, uVal, vVal),
-                    )
-                }
-            }
-        } else {
-            return null
-        }
-
-        val currentBitmap = reusableBitmap
-        val bitmap = if (currentBitmap != null &&
-            !currentBitmap.isRecycled &&
-            currentBitmap.width == outW &&
-            currentBitmap.height == outH
+    private fun obtainBitmap(outW: Int, outH: Int): Bitmap {
+        val current = reusableBitmap
+        if (current != null &&
+            !current.isRecycled &&
+            current.width == outW &&
+            current.height == outH
         ) {
-            currentBitmap
-        } else {
-            currentBitmap?.recycle()
-            Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888).also {
-                reusableBitmap = it
-            }
+            return current
         }
-
-        bitmap.setPixels(argbBuffer, 0, outW, 0, 0, outW, outH)
-        return bitmap
-    }
-
-    private fun writeRotatedPixel(
-        sx: Int,
-        sy: Int,
-        srcW: Int,
-        srcH: Int,
-        outW: Int,
-        rotationDegrees: Int,
-        color: Int,
-    ) {
-        val dstX: Int
-        val dstY: Int
-        when (rotationDegrees) {
-            90 -> {
-                dstX = srcH - 1 - sy
-                dstY = sx
-            }
-            180 -> {
-                dstX = srcW - 1 - sx
-                dstY = srcH - 1 - sy
-            }
-            270 -> {
-                dstX = sy
-                dstY = srcW - 1 - sx
-            }
-            else -> {
-                dstX = sx
-                dstY = sy
-            }
+        current?.recycle()
+        return Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888).also {
+            reusableBitmap = it
         }
-        argbBuffer[dstY * outW + dstX] = color
-    }
-
-    private fun yuvToArgb(y: Int, u: Int, v: Int): Int {
-        val r = (y + ((1436 * v) shr 10)).coerceIn(0, 255)
-        val g = (y - ((352 * u + 731 * v) shr 10)).coerceIn(0, 255)
-        val b = (y + ((1814 * u) shr 10)).coerceIn(0, 255)
-        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
     }
 
     private fun serializeResult(result: HandLandmarkerResult): List<Map<String, Any>> {
@@ -287,6 +250,8 @@ class HandLandmarkerHelper(private val context: Context) {
         } catch (_: Throwable) {
         }
         handLandmarker = null
+        activeDelegateName = null
+        lastInitError = null
         reusableBitmap?.recycle()
         reusableBitmap = null
         argbBuffer = IntArray(0)

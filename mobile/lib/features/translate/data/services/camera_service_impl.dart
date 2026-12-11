@@ -54,11 +54,9 @@ class CameraServiceImpl implements CameraService {
   Future<void> _initController(CameraDescription camera) async {
     await _controller?.dispose();
 
-    final imageFormatGroup = kIsWeb
+    final imageFormatGroup = (kIsWeb || defaultTargetPlatform == TargetPlatform.android)
         ? ImageFormatGroup.yuv420
-        : (defaultTargetPlatform == TargetPlatform.android
-            ? ImageFormatGroup.nv21
-            : ImageFormatGroup.bgra8888);
+        : ImageFormatGroup.bgra8888;
 
     final controller = CameraController(
       camera,
