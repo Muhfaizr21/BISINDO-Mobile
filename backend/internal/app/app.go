@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"sync"
 	"time"
 
 	"backend/internal/config"
@@ -47,4 +48,18 @@ func NewHandler() (*config.Config, http.Handler) {
 	})
 
 	return cfg, middleware.EnableCORS(router)
+}
+
+var (
+	vercelOnce    sync.Once
+	vercelHandler http.Handler
+)
+
+// ServeVercelPath dispatches a Vercel Serverless Function request using an explicit route path.
+func ServeVercelPath(routePath string, w http.ResponseWriter, r *http.Request) {
+	vercelOnce.Do(func() {
+		_, vercelHandler = NewHandler()
+	})
+	r.URL.Path = routePath
+	vercelHandler.ServeHTTP(w, r)
 }
