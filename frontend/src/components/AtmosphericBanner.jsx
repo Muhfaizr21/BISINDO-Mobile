@@ -49,10 +49,10 @@ export default function AtmosphericBanner({ onOpenDemo }) {
           <div className="flex flex-wrap items-center gap-2.5">
             {/* Android APK Direct Download */}
             <a
-              href="https://github.com/Muhfaizr21/BISINDO-Mobile/releases/latest/download/bisindo-ai.apk"
+              href="/bisindo-ai.apk"
               download="bisindo-ai.apk"
               className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#111013]/90 hover:bg-[#111013] text-white border border-white/25 hover:border-white/45 shadow-sm transition-all duration-150 backdrop-blur-sm cursor-pointer active:scale-[0.98]"
-              title="Download Installer Android (.apk)"
+              title="Download Langsung Installer Android (bisindo-ai.apk)"
             >
               <Download className="w-4 h-4 shrink-0 text-white" />
               <div className="flex flex-col text-left leading-none">
